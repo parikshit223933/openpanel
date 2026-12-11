@@ -14,7 +14,7 @@ import {
 import { zOnboardingProject, zProjectUpdate } from '@openpanel/validation';
 import { addHours } from 'date-fns';
 import { z } from 'zod';
-import { getProjectAccess } from '../access';
+import { getProjectAccess, requireProjectAdmin } from '../access';
 import { TRPCForbiddenError, TRPCBadRequestError } from '../errors';
 import { createTRPCRouter, protectedProcedure } from '../trpc';
 
@@ -164,14 +164,12 @@ export const projectRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      const access = await getProjectAccess({
+      // Destroying a project is admin-tier, matching project.create.
+      await requireProjectAdmin({
         userId: ctx.session.userId,
         projectId: input.projectId,
+        message: 'Only organization admins can delete projects',
       });
-
-      if (!access) {
-        throw new TRPCForbiddenError('You do not have access to this project');
-      }
 
       await db.project.update({
         where: {
@@ -191,14 +189,11 @@ export const projectRouter = createTRPCRouter({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      const access = await getProjectAccess({
+      await requireProjectAdmin({
         userId: ctx.session.userId,
         projectId: input.projectId,
+        message: 'Only organization admins can cancel a project deletion',
       });
-
-      if (!access) {
-        throw new TRPCForbiddenError('You do not have access to this project');
-      }
 
       const project = await db.project.findUnique({
         where: {

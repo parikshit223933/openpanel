@@ -6,6 +6,7 @@ import { SignInEmailForm } from '@/components/auth/sign-in-email-form';
 import { SignInGithub } from '@/components/auth/sign-in-github';
 import { SignInGoogle } from '@/components/auth/sign-in-google';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { useAppContext } from '@/hooks/use-app-context';
 import { useCookieStore } from '@/hooks/use-cookie-store';
 import { createTitle, PAGE_TITLES } from '@/utils/title';
 
@@ -30,6 +31,10 @@ function LoginPage() {
     'last-auth-provider',
     null
   );
+  const { authProviders } = useAppContext();
+  const hasGoogle = authProviders.includes('google');
+  const hasGithub = authProviders.includes('github');
+  const hasEmail = authProviders.includes('email');
 
   return (
     <div className="col w-full gap-8 text-left">
@@ -72,20 +77,31 @@ function LoginPage() {
         </Alert>
       )}
 
-      <div className="space-y-4">
-        <SignInGoogle
+      {(hasGoogle || hasGithub) && (
+        <div className="space-y-4">
+          {hasGoogle && (
+            <SignInGoogle
+              inviteId={inviteId}
+              isLastUsed={lastProvider === 'google'}
+              type="sign-in"
+            />
+          )}
+          {hasGithub && (
+            <SignInGithub
+              inviteId={inviteId}
+              isLastUsed={lastProvider === 'github'}
+              type="sign-in"
+            />
+          )}
+        </div>
+      )}
+      {hasEmail && (hasGoogle || hasGithub) && <Or />}
+      {hasEmail && (
+        <SignInEmailForm
           inviteId={inviteId}
-          isLastUsed={lastProvider === 'google'}
-          type="sign-in"
+          isLastUsed={lastProvider === 'email'}
         />
-        <SignInGithub
-          inviteId={inviteId}
-          isLastUsed={lastProvider === 'github'}
-          type="sign-in"
-        />
-      </div>
-      <Or />
-      <SignInEmailForm inviteId={inviteId} isLastUsed={lastProvider === 'email'} />
+      )}
     </div>
   );
 }

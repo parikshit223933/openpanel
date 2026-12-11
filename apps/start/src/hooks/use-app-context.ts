@@ -1,3 +1,4 @@
+import { AUTH_PROVIDERS } from '@openpanel/common';
 import { useRouteContext } from '@tanstack/react-router';
 
 export function useAppContext() {
@@ -18,5 +19,7 @@ export function useAppContext() {
     isSelfHosted: params.isSelfHosted,
     isMaintenance: params.isMaintenance ?? false,
     isDemo: params.isDemo ?? false,
+    authProviders: params.authProviders ?? [...AUTH_PROVIDERS],
+    allowOrganizationCreation: params.allowOrganizationCreation ?? true,
   };
 }

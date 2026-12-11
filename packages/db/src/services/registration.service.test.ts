@@ -2,15 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockUserCount = vi.hoisted(() => vi.fn());
 const mockInviteFindUnique = vi.hoisted(() => vi.fn());
+const mockOrganizationCount = vi.hoisted(() => vi.fn());
 
 vi.mock('../prisma-client', () => ({
   db: {
     user: { count: mockUserCount },
     invite: { findUnique: mockInviteFindUnique },
+    organization: { count: mockOrganizationCount },
   },
 }));
 
-import { getIsRegistrationAllowed } from './registration.service';
+import {
+  getIsOrganizationCreationAllowed,
+  getIsRegistrationAllowed,
+} from './registration.service';
 
 const ORIGINAL_ENV = { ...process.env };
 
@@ -19,6 +24,7 @@ beforeEach(() => {
   // Not the first user unless a test says otherwise
   mockUserCount.mockResolvedValue(5);
   mockInviteFindUnique.mockResolvedValue(null);
+  mockOrganizationCount.mockResolvedValue(2);
 });
 
 afterEach(() => {
@@ -76,5 +82,34 @@ describe('getIsRegistrationAllowed', () => {
     process.env.ALLOW_REGISTRATION = 'true';
 
     await expect(getIsRegistrationAllowed()).resolves.toBe(true);
+  });
+});
+
+describe('getIsOrganizationCreationAllowed', () => {
+  it('allows creation when ALLOW_ORGANIZATION_CREATION is unset', async () => {
+    delete process.env.ALLOW_ORGANIZATION_CREATION;
+
+    await expect(getIsOrganizationCreationAllowed()).resolves.toBe(true);
+    expect(mockOrganizationCount).not.toHaveBeenCalled();
+  });
+
+  it('allows creation when explicitly enabled', async () => {
+    process.env.ALLOW_ORGANIZATION_CREATION = 'true';
+
+    await expect(getIsOrganizationCreationAllowed()).resolves.toBe(true);
+    expect(mockOrganizationCount).not.toHaveBeenCalled();
+  });
+
+  it('blocks creation once an organization exists when disabled', async () => {
+    process.env.ALLOW_ORGANIZATION_CREATION = 'false';
+
+    await expect(getIsOrganizationCreationAllowed()).resolves.toBe(false);
+  });
+
+  it('still allows the first organization of a fresh install', async () => {
+    process.env.ALLOW_ORGANIZATION_CREATION = 'false';
+    mockOrganizationCount.mockResolvedValue(0);
+
+    await expect(getIsOrganizationCreationAllowed()).resolves.toBe(true);
   });
 });

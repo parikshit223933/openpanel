@@ -20,6 +20,10 @@ import {
   verifyPasswordHash,
   verifyTotpCode,
 } from '@openpanel/auth';
+import {
+  AUTH_PROVIDER_LABELS,
+  isAuthProviderEnabled,
+} from '@openpanel/common';
 import { generateSecureId } from '@openpanel/common/server';
 import {
   connectUserToOrganization,
@@ -41,12 +45,17 @@ import {
   zTotpOrRecoveryCode,
 } from '@openpanel/validation';
 import { z } from 'zod';
-import { TRPCAccessError, TRPCNotFoundError } from '../errors';
+import {
+  TRPCAccessError,
+  TRPCForbiddenError,
+  TRPCNotFoundError,
+} from '../errors';
 import {
   createTRPCRouter,
   protectedProcedure,
   publicProcedure,
   rateLimitMiddleware,
+  requireAuthProvider,
 } from '../trpc';
 
 const TWO_FACTOR_COOKIE = '2fa_challenge';
@@ -86,6 +95,13 @@ export const authRouter = createTRPCRouter({
   signInOAuth: publicProcedure
     .input(z.object({ provider: zProvider, inviteId: z.string().nullish() }))
     .mutation(async ({ input, ctx }) => {
+      const oauthProvider = input.provider === 'github' ? 'github' : 'google';
+      if (!isAuthProviderEnabled(oauthProvider)) {
+        throw new TRPCForbiddenError(
+          `Signing in with ${AUTH_PROVIDER_LABELS[oauthProvider]} is disabled on this instance`
+        );
+      }
+
       // NOTE: no registration check here. At this point we have no identity for
       // the caller — the IdP hasn't been hit yet — so we cannot tell a returning
       // user from a new sign-up. Gating here locks out every existing OAuth user
@@ -137,6 +153,7 @@ export const authRouter = createTRPCRouter({
       };
     }),
   signUpEmail: publicProcedure
+    .use(requireAuthProvider('email'))
     .input(zSignUpEmail)
     .mutation(async ({ input, ctx }) => {
       const isRegistrationAllowed = await getIsRegistrationAllowed(
@@ -186,6 +203,7 @@ export const authRouter = createTRPCRouter({
       return session;
     }),
   signInEmail: publicProcedure
+    .use(requireAuthProvider('email'))
     .use(
       rateLimitMiddleware({
         max: 3,
@@ -268,6 +286,7 @@ export const authRouter = createTRPCRouter({
     }),
 
   signInTotp: publicProcedure
+    .use(requireAuthProvider('email'))
     .use(
       rateLimitMiddleware({
         max: 5,
@@ -492,6 +511,7 @@ export const authRouter = createTRPCRouter({
     }),
 
   resetPassword: publicProcedure
+    .use(requireAuthProvider('email'))
     .input(zResetPassword)
     .use(
       rateLimitMiddleware({
@@ -531,6 +551,7 @@ export const authRouter = createTRPCRouter({
     }),
 
   requestResetPassword: publicProcedure
+    .use(requireAuthProvider('email'))
     .use(
       rateLimitMiddleware({
         max: 3,

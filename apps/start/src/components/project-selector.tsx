@@ -18,6 +18,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useAppContext } from '@/hooks/use-app-context';
 import { useAppParams } from '@/hooks/use-app-params';
 import { useOrganizationAccess } from '@/hooks/use-organization-access';
 import { pushModal } from '@/modals';
@@ -35,6 +36,7 @@ export default function ProjectSelector({
 }: ProjectSelectorProps) {
   const router = useRouter();
   const { organizationId, projectId } = useAppParams();
+  const { allowOrganizationCreation } = useAppContext();
   const { isAdmin } = useOrganizationAccess(organizationId);
   const [open, setOpen] = useState(false);
 
@@ -149,15 +151,19 @@ export default function ProjectSelector({
                   )}
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link to={'/onboarding/project'}>
-                  New organization
-                  <DropdownMenuShortcut>
-                    <PlusIcon size={16} />
-                  </DropdownMenuShortcut>
-                </Link>
-              </DropdownMenuItem>
+              {allowOrganizationCreation && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link to={'/onboarding/project'}>
+                      New organization
+                      <DropdownMenuShortcut>
+                        <PlusIcon size={16} />
+                      </DropdownMenuShortcut>
+                    </Link>
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuGroup>
           </>
         )}

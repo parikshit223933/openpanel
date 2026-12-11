@@ -24,6 +24,7 @@ import FullPageLoadingState from '@/components/full-page-loading-state';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { Label } from '@/components/ui/label';
+import { useAppContext } from '@/hooks/use-app-context';
 import { useClientSecret } from '@/hooks/use-client-secret';
 import { handleError, useTRPC } from '@/integrations/trpc/react';
 import { cn } from '@/utils/cn';
@@ -121,9 +122,13 @@ function Component() {
   });
 
   const [showCorsInput, setShowCorsInput] = useState(false);
+  const { allowOrganizationCreation } = useAppContext();
   const [createNewOrg, setCreateNewOrg] = useState(false);
   const canUseExistingWorkspace = organizations.length > 0;
-  const showCreateForm = createNewOrg || organizations.length === 0;
+  const canCreateWorkspace =
+    allowOrganizationCreation || organizations.length === 0;
+  const showCreateForm =
+    (createNewOrg && canCreateWorkspace) || organizations.length === 0;
 
   useEffect(() => {
     if (!isWebsite) {
@@ -147,7 +152,12 @@ function Component() {
       onSubmit={form.handleSubmit(onSubmit)}
     >
       <div className="scrollbar-thin flex-1 overflow-y-auto p-4">
-        <div className="row mb-4 gap-2 rounded-lg bg-muted p-1">
+        <div
+          className={cn(
+            'row mb-4 gap-2 rounded-lg bg-muted p-1',
+            !canCreateWorkspace && 'hidden'
+          )}
+        >
           <button
             className={cn(
               'rounded-md px-3 py-2 font-medium text-sm transition-colors',

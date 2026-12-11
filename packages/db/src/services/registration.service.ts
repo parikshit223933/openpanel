@@ -39,3 +39,20 @@ export async function getIsRegistrationAllowed(inviteId?: string | null) {
   // 3. Otherwise, check if general registration is allowed
   return process.env.ALLOW_REGISTRATION !== 'false';
 }
+
+/**
+ * Whether a user may create a new organization right now.
+ *
+ * With ALLOW_ORGANIZATION_CREATION="false" only the first organization of a
+ * fresh install can be created; after that people join existing
+ * organizations through invites. Unset keeps today's behaviour, where any
+ * signed-in user can create one.
+ */
+export async function getIsOrganizationCreationAllowed() {
+  if (process.env.ALLOW_ORGANIZATION_CREATION !== 'false') {
+    return true;
+  }
+
+  const count = await db.organization.count();
+  return count === 0;
+}

@@ -2,12 +2,20 @@ import crypto from 'node:crypto';
 import type { z } from 'zod';
 
 import { stripTrailingSlash } from '@openpanel/common';
-import { db, getId, getOrganizationById, getUserById } from '@openpanel/db';
+import {
+  db,
+  getId,
+  getIsOrganizationCreationAllowed,
+  getOrganizationById,
+  getUserById,
+} from '@openpanel/db';
 import type { IServiceUser, ProjectType } from '@openpanel/db';
 import { zOnboardingProject } from '@openpanel/validation';
 
 import { hashPassword } from '@openpanel/common/server';
 import { addDays } from 'date-fns';
+import { requireOrganizationAdmin } from '../access';
+import { TRPCForbiddenError } from '../errors';
 import { createTRPCRouter, protectedProcedure, publicProcedure } from '../trpc';
 
 async function createOrGetOrganization(
@@ -15,12 +23,25 @@ async function createOrGetOrganization(
   user: IServiceUser,
 ) {
   if (input.organizationId) {
+    // Adding a project (and its write client) to an existing organization is
+    // the same action as project.create, so it needs the same role.
+    await requireOrganizationAdmin({
+      userId: user.id,
+      organizationId: input.organizationId,
+      message: 'Only organization admins can create projects',
+    });
     return await getOrganizationById(input.organizationId);
   }
 
   const TRIAL_DURATION_IN_DAYS = 30;
 
   if (input.organization) {
+    if (!(await getIsOrganizationCreationAllowed())) {
+      throw new TRPCForbiddenError(
+        'Creating organizations is disabled on this instance. Ask an admin to invite you to an existing one.'
+      );
+    }
+
     const organizationId = await getId('organization', input.organization);
 
     // Create the organization and its owner (org:admin member) atomically. The

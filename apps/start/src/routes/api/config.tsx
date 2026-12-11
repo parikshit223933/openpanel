@@ -1,3 +1,4 @@
+import type { AuthProvider } from '@openpanel/common';
 import { createFileRoute } from '@tanstack/react-router';
 import { getServerEnvs } from '@/server/get-envs';
 
@@ -7,6 +8,8 @@ export interface ConfigResonse {
   isSelfHosted: boolean;
   isMaintenance: boolean;
   isDemo: boolean;
+  authProviders: AuthProvider[];
+  allowOrganizationCreation: boolean;
 }
 // Nothing sensitive here, its client environment variables which is good for debugging
 export const Route = createFileRoute('/api/config')({

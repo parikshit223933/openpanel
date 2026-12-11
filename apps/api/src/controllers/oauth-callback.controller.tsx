@@ -8,6 +8,7 @@ import {
   setLastAuthProviderCookie,
   setSessionTokenCookie,
 } from '@openpanel/auth';
+import { isAuthProviderEnabled } from '@openpanel/common';
 import {
   type Account,
   connectUserToOrganization,
@@ -317,6 +318,9 @@ async function validateOAuthCallback(
 // Main callback handlers
 export async function githubCallback(req: FastifyRequest, reply: FastifyReply) {
   try {
+    if (!isAuthProviderEnabled('github')) {
+      throw new LogError('Signing in with GitHub is disabled on this instance');
+    }
     const { code } = await validateOAuthCallback(req, 'github');
     const inviteId = req.cookies.inviteId;
     const tokens = await github.validateAuthorizationCode(code);
@@ -359,6 +363,9 @@ export async function githubCallback(req: FastifyRequest, reply: FastifyReply) {
 
 export async function googleCallback(req: FastifyRequest, reply: FastifyReply) {
   try {
+    if (!isAuthProviderEnabled('google')) {
+      throw new LogError('Signing in with Google is disabled on this instance');
+    }
     const { code } = await validateOAuthCallback(req, 'google');
     const inviteId = req.cookies.inviteId;
     const codeVerifier = req.cookies.google_code_verifier!;
