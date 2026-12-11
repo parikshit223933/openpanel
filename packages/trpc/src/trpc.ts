@@ -5,6 +5,11 @@ import superjson from 'superjson';
 import { ZodError, z } from 'zod';
 
 import { COOKIE_OPTIONS, type SessionValidationResult } from '@openpanel/auth';
+import {
+  AUTH_PROVIDER_LABELS,
+  type AuthProvider,
+  isAuthProviderEnabled,
+} from '@openpanel/common';
 import { runWithAlsSession } from '@openpanel/db';
 import { getRedisCache } from '@openpanel/redis';
 import type { ISetCookie } from '@openpanel/validation';
@@ -128,6 +133,17 @@ const enforceAccess = t.middleware(async ({ ctx, next, type, getRawInput }) => {
     return next();
   });
 });
+
+// Rejects the call when this sign-in method is turned off with AUTH_PROVIDERS.
+export const requireAuthProvider = (provider: AuthProvider) =>
+  t.middleware(({ next }) => {
+    if (!isAuthProviderEnabled(provider)) {
+      throw new TRPCForbiddenError(
+        `Signing in with ${AUTH_PROVIDER_LABELS[provider]} is disabled on this instance`
+      );
+    }
+    return next();
+  });
 
 export const createTRPCRouter = t.router;
 

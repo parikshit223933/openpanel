@@ -1,3 +1,4 @@
+export * from './src/auth-providers';
 export * from './src/date';
 export * from './src/timezones';
 export * from './src/object';

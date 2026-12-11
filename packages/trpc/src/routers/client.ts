@@ -5,9 +5,22 @@ import type { Prisma } from '@openpanel/db';
 import { db } from '@openpanel/db';
 
 import { hashPassword } from '@openpanel/common/server';
-import { getClientAccess } from '../access';
-import { TRPCForbiddenError } from '../errors';
+import { requireOrganizationAdmin } from '../access';
+import { TRPCBadRequestError, TRPCForbiddenError } from '../errors';
 import { createTRPCRouter, protectedProcedure } from '../trpc';
+
+async function getClientOrganizationId(clientId: string) {
+  const client = await db.client.findUnique({
+    where: { id: clientId },
+    select: { organizationId: true },
+  });
+
+  if (!client?.organizationId) {
+    throw new TRPCForbiddenError('You do not have access to this client');
+  }
+
+  return client.organizationId;
+}
 
 export const clientRouter = createTRPCRouter({
   list: protectedProcedure
@@ -31,14 +44,12 @@ export const clientRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      const access = await getClientAccess({
+      const organizationId = await getClientOrganizationId(input.id);
+      await requireOrganizationAdmin({
         userId: ctx.session.userId,
-        clientId: input.id,
+        organizationId,
+        message: 'Only organization admins can rename API clients',
       });
-
-      if (!access) {
-        throw new TRPCForbiddenError('You do not have access to this client');
-      }
 
       return db.client.update({
         where: {
@@ -58,7 +69,25 @@ export const clientRouter = createTRPCRouter({
         type: z.enum(['read', 'write', 'root']).optional(),
       }),
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      // An API client is an ingestion credential (a `root` one can also read
+      // data), so minting one is admin-tier, not something every member can do.
+      await requireOrganizationAdmin({
+        userId: ctx.session.userId,
+        organizationId: input.organizationId,
+        message: 'Only organization admins can create API clients',
+      });
+
+      const project = await db.project.findUnique({
+        where: { id: input.projectId },
+        select: { organizationId: true },
+      });
+      if (project?.organizationId !== input.organizationId) {
+        throw new TRPCBadRequestError(
+          'The project does not belong to this organization'
+        );
+      }
+
       const secret = `sec_${crypto.randomBytes(10).toString('hex')}`;
       const data: Prisma.ClientCreateArgs['data'] = {
         organizationId: input.organizationId,
@@ -82,14 +111,13 @@ export const clientRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      const access = await getClientAccess({
+      const organizationId = await getClientOrganizationId(input.id);
+      // Revoking a credential breaks ingestion for whoever is using it.
+      await requireOrganizationAdmin({
         userId: ctx.session.userId,
-        clientId: input.id,
+        organizationId,
+        message: 'Only organization admins can delete API clients',
       });
-
-      if (!access) {
-        throw new TRPCForbiddenError('You do not have access to this client');
-      }
 
       await db.client.delete({
         where: {

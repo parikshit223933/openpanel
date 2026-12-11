@@ -20,12 +20,17 @@ import {
   verifyPasswordHash,
   verifyTotpCode,
 } from '@openpanel/auth';
+import {
+  AUTH_PROVIDER_LABELS,
+  isAuthProviderEnabled,
+} from '@openpanel/common';
 import { generateSecureId } from '@openpanel/common/server';
 import {
   connectUserToOrganization,
   db,
   decrypt,
   encrypt,
+  getIsRegistrationAllowed,
   getShareOverviewById,
   getUserAccount,
 } from '@openpanel/db';
@@ -40,12 +45,17 @@ import {
   zTotpOrRecoveryCode,
 } from '@openpanel/validation';
 import { z } from 'zod';
-import { TRPCAccessError, TRPCNotFoundError } from '../errors';
+import {
+  TRPCAccessError,
+  TRPCForbiddenError,
+  TRPCNotFoundError,
+} from '../errors';
 import {
   createTRPCRouter,
   protectedProcedure,
   publicProcedure,
   rateLimitMiddleware,
+  requireAuthProvider,
 } from '../trpc';
 
 const TWO_FACTOR_COOKIE = '2fa_challenge';
@@ -75,38 +85,6 @@ async function consumeInviteForUser(
   }
 }
 
-async function getIsRegistrationAllowed(inviteId?: string | null) {
-  // ALLOW_REGISTRATION is always undefined in cloud
-  if (process.env.ALLOW_REGISTRATION === undefined) {
-    return true;
-  }
-
-  // Self-hosting logic
-  // 1. First user is always allowed
-  const count = await db.user.count();
-  if (count === 0) {
-    return true;
-  }
-
-  // 2. If there is an invite, check if it is valid
-  if (inviteId) {
-    if (process.env.ALLOW_INVITATION === 'false') {
-      return false;
-    }
-
-    const invite = await db.invite.findUnique({
-      where: {
-        id: inviteId,
-      },
-    });
-
-    return !!invite;
-  }
-
-  // 3. Otherwise, check if general registration is allowed
-  return process.env.ALLOW_REGISTRATION !== 'false';
-}
-
 export const authRouter = createTRPCRouter({
   signOut: publicProcedure.mutation(async ({ ctx }) => {
     deleteSessionTokenCookie(ctx.setCookie);
@@ -117,14 +95,18 @@ export const authRouter = createTRPCRouter({
   signInOAuth: publicProcedure
     .input(z.object({ provider: zProvider, inviteId: z.string().nullish() }))
     .mutation(async ({ input, ctx }) => {
-      const isRegistrationAllowed = await getIsRegistrationAllowed(
-        input.inviteId
-      );
-
-      if (!isRegistrationAllowed) {
-        throw new TRPCAccessError('Registrations are not allowed');
+      const oauthProvider = input.provider === 'github' ? 'github' : 'google';
+      if (!isAuthProviderEnabled(oauthProvider)) {
+        throw new TRPCForbiddenError(
+          `Signing in with ${AUTH_PROVIDER_LABELS[oauthProvider]} is disabled on this instance`
+        );
       }
 
+      // NOTE: no registration check here. At this point we have no identity for
+      // the caller — the IdP hasn't been hit yet — so we cannot tell a returning
+      // user from a new sign-up. Gating here locks out every existing OAuth user
+      // as soon as their session expires. The check lives in the OAuth callback
+      // (`handleNewUser`), which is the only place we know the user is new.
       const { provider } = input;
 
       if (input.inviteId) {
@@ -171,6 +153,7 @@ export const authRouter = createTRPCRouter({
       };
     }),
   signUpEmail: publicProcedure
+    .use(requireAuthProvider('email'))
     .input(zSignUpEmail)
     .mutation(async ({ input, ctx }) => {
       const isRegistrationAllowed = await getIsRegistrationAllowed(
@@ -220,6 +203,7 @@ export const authRouter = createTRPCRouter({
       return session;
     }),
   signInEmail: publicProcedure
+    .use(requireAuthProvider('email'))
     .use(
       rateLimitMiddleware({
         max: 3,
@@ -302,6 +286,7 @@ export const authRouter = createTRPCRouter({
     }),
 
   signInTotp: publicProcedure
+    .use(requireAuthProvider('email'))
     .use(
       rateLimitMiddleware({
         max: 5,
@@ -526,6 +511,7 @@ export const authRouter = createTRPCRouter({
     }),
 
   resetPassword: publicProcedure
+    .use(requireAuthProvider('email'))
     .input(zResetPassword)
     .use(
       rateLimitMiddleware({
@@ -565,6 +551,7 @@ export const authRouter = createTRPCRouter({
     }),
 
   requestResetPassword: publicProcedure
+    .use(requireAuthProvider('email'))
     .use(
       rateLimitMiddleware({
         max: 3,

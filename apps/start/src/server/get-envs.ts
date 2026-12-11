@@ -1,3 +1,4 @@
+import { getEnabledAuthProviders } from '@openpanel/common';
 import { queryOptions } from '@tanstack/react-query';
 import { createServerFn } from '@tanstack/react-start';
 
@@ -10,6 +11,9 @@ export const getServerEnvs = createServerFn().handler(() => {
     isSelfHosted: process.env.SELF_HOSTED !== undefined,
     isMaintenance: process.env.MAINTENANCE === '1',
     isDemo: process.env.DEMO_USER_ID !== undefined,
+    authProviders: getEnabledAuthProviders(),
+    allowOrganizationCreation:
+      process.env.ALLOW_ORGANIZATION_CREATION !== 'false',
   };
 
   return envs;
